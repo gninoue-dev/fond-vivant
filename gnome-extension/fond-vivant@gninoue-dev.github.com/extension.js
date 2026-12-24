@@ -1,9 +1,8 @@
-// Fond Vivant pour GNOME Shell.
-//
-// GNOME ne laisse aucune fenêtre passer sous celle des icônes du bureau (DING).
-// L'extension prend donc l'image de la fenêtre de Fond Vivant (classe « fond-vivant »)
-// et l'affiche dans la couche du fond d'écran, sous les icônes et sous toutes les
-// fenêtres. La fenêtre d'origine est rendue invisible ; les clics la traversent déjà.
+/* Fond Vivant pour GNOME.
+   GNOME ne laisse aucune fenêtre passer sous celle des icônes du bureau (DING).
+   Du coup l'extension copie l'image de la fenêtre de Fond Vivant (classe « fond-vivant »)
+   et l'affiche à la place du fond d'écran, sous les icônes et sous toutes les fenêtres.
+   La vraie fenêtre devient invisible, et les clics la traversent déjà. */
 
 import Clutter from 'gi://Clutter';
 import GLib from 'gi://GLib';
@@ -16,7 +15,7 @@ export default class FondVivant extends Extension {
     enable() {
         this._clones = new Map(); // MetaWindow -> {clone, signaux}
         this._idCreation = global.display.connect('window-created', (_d, fenetre) => {
-            // l'acteur de la fenêtre n'existe pas encore à cet instant
+            // à ce moment la fenêtre n'est pas encore dessinée, on attend un peu
             GLib.idle_add(GLib.PRIORITY_DEFAULT_IDLE, () => {
                 this._prendre(fenetre);
                 return GLib.SOURCE_REMOVE;
@@ -46,7 +45,7 @@ export default class FondVivant extends Extension {
             clone.set_position(cadre.x, cadre.y);
         };
         placer();
-        // au-dessus de l'image de fond de GNOME, sous tout le reste
+        // juste au-dessus du fond de GNOME et sous tout le reste
         Main.layoutManager._backgroundGroup.add_child(clone);
         acteur.opacity = 0;
 
@@ -54,7 +53,7 @@ export default class FondVivant extends Extension {
             [fenetre, fenetre.connect('position-changed', placer)],
             [fenetre, fenetre.connect('size-changed', placer)],
             [fenetre, fenetre.connect('unmanaged', () => this._lacher(fenetre))],
-            // GNOME peut remettre l'opacité (animations) : on la garde à zéro
+            // les animations de GNOME remettent l'opacité, du coup je la remets à zéro
             [acteur, acteur.connect('notify::opacity', () => {
                 if (acteur.opacity !== 0)
                     acteur.opacity = 0;
@@ -71,14 +70,14 @@ export default class FondVivant extends Extension {
             try {
                 objet.disconnect(id);
             } catch {
-                // objet déjà détruit
+                // déjà supprimé, rien à faire
             }
         }
         info.clone.destroy();
         try {
             info.acteur.opacity = 255;
         } catch {
-            // fenêtre déjà détruite
+            // déjà fermée, rien à faire
         }
         this._clones.delete(fenetre);
     }

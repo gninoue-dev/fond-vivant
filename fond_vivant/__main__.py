@@ -1,8 +1,7 @@
-"""Point d'entrée.
-
-  (sans argument)  fenêtre de réglage
-  --lecteur        le lecteur qui affiche le fond derrière le bureau
-  --arreter        arrête le lecteur
+"""C'est ici que l'application démarre.
+sans rien        ouvre la fenêtre de réglage
+lecteur          affiche le fond derrière le bureau
+arreter          arrête le lecteur
 """
 import sys
 

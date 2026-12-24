@@ -1,4 +1,4 @@
-"""La fenêtre de Fond Vivant, pensée pour être simple : un clic sur une image et c'est fait."""
+"""La fenêtre de Fond Vivant. Je l'ai voulue simple : on clique sur une image et c'est fait."""
 import os
 import sys
 from concurrent.futures import ThreadPoolExecutor
@@ -82,7 +82,7 @@ def palette_sombre(app):
 
 
 class Messager(QObject):
-    """Ramène les miniatures fabriquées en arrière-plan dans le fil de l'interface."""
+    """Les miniatures sont faites en arrière-plan, ce code les ramène dans la fenêtre."""
     miniature_prete = Signal(str, str, int, int)
 
 
@@ -160,7 +160,7 @@ class FenetreReglages(QMainWindow):
         self.minuteur.timeout.connect(self._maj_etat)
         self.minuteur.start()
 
-    # --- construction --------------------------------------------------------------
+    # la construction de la fenêtre
 
     def _entete(self, c):
         ligne = QHBoxLayout()
@@ -218,7 +218,7 @@ class FenetreReglages(QMainWindow):
         self.aide_choix = QLabel(objectName="aide")
         c.addWidget(self.aide_choix)
 
-        # réglages du diaporama, visibles seulement dans ce mode
+        # on ne les voit qu'en mode diaporama
         self.zone_diapo = QWidget()
         d = QHBoxLayout(self.zone_diapo)
         d.setContentsMargins(0, 0, 0, 0)
@@ -303,7 +303,7 @@ class FenetreReglages(QMainWindow):
         self.zone_progression.setVisible(False)
         return self.zone_progression
 
-    # --- grille ------------------------------------------------------------------------
+    # la grille des fonds
 
     def _remplir_grille(self):
         self.grille.blockSignals(True)
@@ -349,7 +349,7 @@ class FenetreReglages(QMainWindow):
         self._maj_element(element)
 
     def _maj_element(self, element):
-        """Vignette, coche et cadre « actuel » selon le mode."""
+        """Dessine la vignette, la coche et le cadre « actuel » selon le mode."""
         chemin = element.data(ROLE_CHEMIN)
         if chemin == AJOUTER:
             return
@@ -375,7 +375,7 @@ class FenetreReglages(QMainWindow):
         peintre.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
         r = (cfg.entree(self.config, chemin) or {}).get("recadrage")
         if pixmap and not pixmap.isNull() and r:
-            # la vignette montre exactement la partie choisie
+            # la vignette montre exactement la partie qu'on a choisie
             pixmap = pixmap.copy(round(r["x"] * pixmap.width()), round(r["y"] * pixmap.height()),
                                  round(r["l"] * pixmap.width()), round(r["h"] * pixmap.height()))
         if pixmap and not pixmap.isNull():
@@ -453,7 +453,7 @@ class FenetreReglages(QMainWindow):
         for i in range(self.grille.count()):
             self._maj_element(self.grille.item(i))
 
-    # --- actions -------------------------------------------------------------------------
+    # ce qui se passe quand on clique
 
     def _clic(self, element):
         chemin = element.data(ROLE_CHEMIN)
@@ -492,7 +492,7 @@ class FenetreReglages(QMainWindow):
     def _choisir_mode(self, mode):
         self.config["mode"] = mode
         if mode == "diaporama" and not self.config["diaporama"]:
-            # par défaut, toutes les photos de la bibliothèque
+            # si rien n'est choisi, on prend toutes les photos de la bibliothèque
             self.config["diaporama"] = [e["chemin"] for e in self.config["bibliotheque"] if e["type"] == "image"]
         self.config["pause"] = False
         self._maj_mode()
@@ -538,12 +538,12 @@ class FenetreReglages(QMainWindow):
 
     def _autostart_modifie(self, actif):
         regler_autostart(actif)
-        self.config["autostart_choisi"] = True  # l'utilisateur a décidé : on ne touche plus à son choix
+        self.config["autostart_choisi"] = True  # la personne a choisi elle-même, on n'y touche plus
         cfg.ecrire(self.config)
 
     def _enregistrer_et_lancer(self):
         if cfg.fichiers_a_jouer(self.config) and not self.config.get("autostart_choisi"):
-            # premier fond choisi : il reviendra tout seul au prochain démarrage
+            # premier fond choisi : maintenant il reviendra tout seul au démarrage du PC
             self.config["autostart_choisi"] = True
             regler_autostart(True)
             self.autostart.blockSignals(True)
@@ -592,7 +592,7 @@ class FenetreReglages(QMainWindow):
         self.etat.style().unpolish(self.etat)
         self.etat.style().polish(self.etat)
 
-    # --- ajout / retrait -------------------------------------------------------------------
+    # ajouter et retirer des fonds
 
     def _choisir_fichiers(self):
         motifs = " ".join("*" + e for e in sorted(EXTENSIONS_VIDEO | EXTENSIONS_IMAGE))
@@ -622,7 +622,7 @@ class FenetreReglages(QMainWindow):
                 nouveaux.append(chemin)
                 self._ajouter_element(entree)
         if self.config["mode"] == "diaporama":
-            self.config["diaporama"] += nouveaux  # ce qu'on ajoute en mode diaporama y entre directement
+            self.config["diaporama"] += nouveaux  # en mode diaporama, ce qu'on ajoute entre direct dedans
             self._tout_maj()
         cfg.ecrire(self.config)
         self._maj_aide()
@@ -691,7 +691,7 @@ class FenetreReglages(QMainWindow):
         else:
             e.pop("recadrage", None)
         if e.get("optimise"):
-            # la version fluide avait l'ancien cadrage : il faudra la refaire
+            # la version fluide avait l'ancien cadrage, il faudra la refaire
             Path(e["optimise"]).unlink(missing_ok=True)
             e["optimise"] = ""
             QMessageBox.information(self, "Cadrage enregistré",
@@ -716,7 +716,7 @@ class FenetreReglages(QMainWindow):
         canal.envoyer("recharger")
         self._maj_aide()
 
-    # --- rendre une vidéo plus fluide ------------------------------------------------------
+    # rendre une vidéo plus fluide
 
     def _optimiser(self, chemin):
         ecrans = lister_ecrans()

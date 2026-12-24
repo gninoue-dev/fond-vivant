@@ -1,4 +1,4 @@
-"""Configuration partagée entre la fenêtre de réglage et le lecteur."""
+"""Les réglages, lus par la fenêtre et par le lecteur."""
 import json
 import os
 
@@ -14,13 +14,13 @@ CADRAGES = {
 
 DEFAUT = {
     "bibliotheque": [],      # [{"chemin": ..., "type": "video"|"image", "optimise": chemin ou ""}]
-    "mode": "unique",        # "unique" : un seul fond ; "diaporama" : les images changent
-    "actuel": "",            # chemin d'origine du fond affiché en mode unique
-    "diaporama": [],         # chemins d'origine choisis pour le diaporama
-    "intervalle": 600,       # secondes entre deux images du diaporama
+    "mode": "unique",        # "unique" : toujours le même fond ; "diaporama" : les images changent
+    "actuel": "",            # le fond choisi en mode unique
+    "diaporama": [],         # les fonds choisis pour le diaporama
+    "intervalle": 600,       # en secondes, entre deux images
     "aleatoire": True,
     "cadrage": "remplir",
-    "fluidite": True,        # interpolation de mpv calée sur la fréquence de l'écran
+    "fluidite": True,        # mpv invente les images manquantes pour suivre l'écran
     "son": False,
     "volume": 50,
     "pause": False,
@@ -42,7 +42,7 @@ def ecrire(config: dict):
     temporaire = FICHIER.with_suffix(".tmp")
     with open(temporaire, "w", encoding="utf-8") as f:
         json.dump(config, f, ensure_ascii=False, indent=2)
-    os.replace(temporaire, FICHIER)  # le lecteur ne lit jamais un fichier à moitié écrit
+    os.replace(temporaire, FICHIER)  # j'écris à côté puis je remplace, comme ça le lecteur ne lit jamais un fichier à moitié écrit
 
 
 def entree(config: dict, chemin: str) -> dict | None:
@@ -53,7 +53,7 @@ def entree(config: dict, chemin: str) -> dict | None:
 
 
 def version_a_lire(config: dict, chemin: str) -> str:
-    """La version optimisée si elle existe encore, sinon l'original."""
+    """Rend la version optimisée si elle existe encore, sinon l'original."""
     e = entree(config, chemin)
     if e and e.get("optimise") and os.path.isfile(e["optimise"]):
         return e["optimise"]
@@ -61,7 +61,7 @@ def version_a_lire(config: dict, chemin: str) -> str:
 
 
 def elements_a_jouer(config: dict) -> list[tuple[str, dict]]:
-    """(fichier réellement lu, entrée de la bibliothèque) pour chaque fond à afficher."""
+    """Pour chaque fond à afficher : le fichier vraiment lu et sa fiche dans la bibliothèque."""
     if config.get("mode") == "diaporama":
         chemins = config.get("diaporama", [])
     else:

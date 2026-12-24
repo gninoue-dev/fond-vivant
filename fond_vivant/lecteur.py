@@ -1,7 +1,6 @@
-"""Le lecteur : une fenêtre « fond d'écran » (fv-bureau, en C) et un mpv par écran.
-
-mpv fait tout le travail d'image : décodage matériel, cadence calée sur la fréquence
-de l'écran (display-resample) et interpolation entre les images pour un rendu fluide.
+"""Ce code permet d'afficher le fond : une fenêtre collée derrière le bureau (fv-bureau, en C) et un mpv par écran.
+J'ai utilisé mpv parce qu'il décode avec la carte graphique et se cale sur la vitesse
+de l'écran (display-resample), du coup la vidéo reste fluide.
 """
 import json
 import math
@@ -22,7 +21,7 @@ def journal(*texte):
 
 
 def lister_ecrans() -> list[tuple[int, int, int, int, float]]:
-    """(x, y, largeur, hauteur, hz) en pixels réels, écran principal en premier."""
+    """Rend (x, y, largeur, hauteur, hz) en vrais pixels, l'écran principal en premier."""
     fv = trouver_outil("fv-bureau")
     if fv:
         p = QProcess()
@@ -37,7 +36,7 @@ def lister_ecrans() -> list[tuple[int, int, int, int, float]]:
                     pass
             if ecrans:
                 return ecrans
-    # repli : ce que Qt sait des écrans (seulement dans la fenêtre de réglage)
+    # sinon on prend ce que Qt sait des écrans (marche seulement dans la fenêtre de réglage)
     from PySide6.QtGui import QGuiApplication
     if not isinstance(QCoreApplication.instance(), QGuiApplication):
         return []
@@ -51,12 +50,12 @@ def lister_ecrans() -> list[tuple[int, int, int, int, float]]:
 
 
 def proprietes(config: dict, avec_son: bool) -> dict:
-    """Réglages mpv qui découlent de la configuration (modifiables à chaud)."""
+    """Les réglages de mpv qu'on peut changer pendant la lecture."""
     cadrage = config.get("cadrage", "remplir")
     fluide = bool(config.get("fluidite", True))
     return {
         "keepaspect": cadrage != "etirer",
-        "panscan": 1.0 if cadrage == "remplir" else 0.0,  # 1.0 = rogner pour remplir tout l'écran
+        "panscan": 1.0 if cadrage == "remplir" else 0.0,  # 1.0 = on coupe un peu l'image pour remplir tout l'écran
         "video-sync": "display-resample" if fluide else "audio",
         "interpolation": fluide,
         "mute": not (avec_son and config.get("son")),
@@ -66,12 +65,11 @@ def proprietes(config: dict, avec_son: bool) -> dict:
 
 
 def options_fichier(fichier: str, entree: dict, cadrage: str, largeur_ecran: int, hauteur_ecran: int) -> dict:
-    """Zoom et décalage mpv qui reproduisent le recadrage choisi par l'utilisateur.
-
+    """Ce code permet de retrouver dans mpv le cadrage choisi à la souris.
     Avec panscan=1, mpv agrandit l'image juste assez pour remplir l'écran (s0).
     video-zoom (en puissance de 2) agrandit encore jusqu'à la taille du cadre, et
-    video-pan-x/y (en fraction de l'image) amène le centre du cadre au centre de l'écran.
-    Une version optimisée est déjà recadrée par ffmpeg : rien à faire.
+    video-pan-x/y (en fraction de l'image) ramène le centre du cadre au centre de l'écran.
+    Si la vidéo est déjà optimisée, ffmpeg l'a déjà coupée : il n'y a rien à faire.
     """
     neutre = {"video-zoom": "0", "video-pan-x": "0", "video-pan-y": "0"}
     r = (entree or {}).get("recadrage")
@@ -93,7 +91,7 @@ def en_argument(valeur) -> str:
 
 
 class Ecran(QObject):
-    """Un écran : sa fenêtre de fond (fv-bureau) et son mpv."""
+    """Un écran, avec sa fenêtre de fond et son mpv."""
 
     def __init__(self, parent, numero, geometrie, quand_perdu):
         super().__init__(parent)
@@ -118,7 +116,7 @@ class Ecran(QObject):
         self.mpv.setProcessChannelMode(QProcess.ProcessChannelMode.ForwardedErrorChannel)
         self.mpv.finished.connect(self._mpv_termine)
         self.ipc = QLocalSocket(self)
-        self.ipc.readyRead.connect(lambda: self.ipc.readAll())  # réponses de mpv ignorées
+        self.ipc.readyRead.connect(lambda: self.ipc.readAll())  # les réponses de mpv ne nous servent pas
 
     def demarrer(self):
         fv = trouver_outil("fv-bureau")
@@ -135,14 +133,14 @@ class Ecran(QObject):
     def _lancer_mpv(self, wid):
         options = {
             "wid": wid,
-            "config": False,                 # ignore le mpv.conf de l'utilisateur
+            "config": False,                 # je ne veux pas que le mpv.conf de la personne change le résultat
             "load-scripts": False,
             "idle": True,
             "force-window": True,
             "keep-open": True,
-            "hwdec": "auto-safe",            # décodage par la carte graphique
+            "hwdec": "auto-safe",            # c'est la carte graphique qui décode, pas le processeur
             "vo": "gpu",
-            "tscale": "oversample",          # interpolation nette, sans flou
+            "tscale": "oversample",          # l'image reste nette, sans effet de flou
             "override-display-fps": f"{self.hz:.3f}",
             "osc": False,
             "osd-level": 0,
@@ -150,7 +148,7 @@ class Ecran(QObject):
             "input-vo-keyboard": False,
             "input-cursor": False,
             "cursor-autohide": "no",
-            "stop-screensaver": False,       # la mise en veille de l'écran doit continuer à marcher
+            "stop-screensaver": False,       # l'écran doit toujours pouvoir se mettre en veille
             "audio-display": False,
             "sub-auto": "no",
             "terminal": False,
@@ -179,14 +177,14 @@ class Ecran(QObject):
         intervalle = max(5, int(config.get("intervalle", 600)))
         reglages = proprietes(config, avec_son=self.numero == 0)
         if diaporama:
-            # chaque photo reste affichée « intervalle » secondes ; une vidéo passe une fois
+            # une photo reste le temps choisi, une vidéo passe une fois en entier
             reglages.update({"image-display-duration": intervalle, "loop-file": "no", "loop-playlist": "inf"})
         else:
             reglages.update({"image-display-duration": "inf", "loop-file": "inf", "loop-playlist": "no"})
         for nom, valeur in reglages.items():
             self.commande("set_property", nom, valeur)
-        # zones transparentes des PNG en noir plutôt qu'en damier ; le nom de l'option a changé
-        # entre mpv 0.37 (alpha=blend) et 0.38 (background=color) : chaque version ignore l'autre
+        # les PNG transparents s'affichaient en damier, je les veux sur fond noir. L'option a changé de nom
+        # entre mpv 0.37 (alpha=blend) et 0.38 (background=color), du coup je mets les deux et chacun ignore l'autre
         self.commande("set_property", "alpha", "blend")
         self.commande("set_property", "background", "color")
 
@@ -201,8 +199,8 @@ class Ecran(QObject):
             self.commande("stop")
             return
         if diaporama and config.get("aleatoire"):
-            random.shuffle(elements)  # un ordre différent sur chaque écran
-        # chaque fichier garde son propre recadrage (options « par fichier » de mpv)
+            random.shuffle(elements)  # comme ça les écrans ne montrent pas tous la même image
+        # chaque fichier garde son cadrage à lui
         for i, (fichier, options) in enumerate(elements):
             self.commande_nommee({"name": "loadfile", "url": fichier,
                                   "flags": "replace" if i == 0 else "append", "options": options})
@@ -245,7 +243,7 @@ class Lecteur(QObject):
 
         self.a_recreer = QTimer(self, singleShot=True, interval=1500)
         self.a_recreer.timeout.connect(self.recreer)
-        # écran branché, débranché ou changement de résolution
+        # on branche ou on débranche un écran, ou la résolution change : on refait tout
         self.geometries = []
         self.surveillance = QTimer(self, interval=3000)
         self.surveillance.timeout.connect(self._verifier_ecrans)
@@ -258,7 +256,7 @@ class Lecteur(QObject):
             journal("fv-bureau est introuvable : compile-le (make -C natif)")
             return False
         if not self.serveur.listen(NOM_SERVEUR):
-            # serveur orphelin d'un lecteur planté, ou lecteur déjà lancé
+            # soit un ancien lecteur a planté en laissant son socket, soit il y en a déjà un qui tourne
             socket = QLocalSocket()
             socket.connectToServer(NOM_SERVEUR)
             if socket.waitForConnected(300):
@@ -334,7 +332,7 @@ def principal() -> int:
         import signal
         signal.signal(signal.SIGTERM, lambda *_: QTimer.singleShot(0, lecteur.arreter))
         signal.signal(signal.SIGINT, lambda *_: QTimer.singleShot(0, lecteur.arreter))
-        # laisse Python traiter les signaux pendant la boucle Qt
+        # sans ce minuteur Python ne reçoit pas les signaux (Ctrl+C) pendant que Qt tourne
         minuteur = QTimer(interval=500)
         minuteur.timeout.connect(lambda: None)
         minuteur.start()

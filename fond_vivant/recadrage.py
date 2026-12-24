@@ -1,8 +1,7 @@
-"""Recadrer une image ou une vidéo au format de l'écran, à la souris.
-
-Le recadrage est rangé dans la bibliothèque en fractions de l'image d'origine :
-{"x", "y", "l", "h"} (coin haut-gauche, largeur, hauteur) plus la taille d'origine.
-Le cadre a toujours exactement les proportions de l'écran.
+"""Ce code permet de choisir à la souris la partie de l'image qu'on veut voir.
+Je range le cadre en fractions de l'image d'origine, du coup il marche à toutes les tailles :
+{"x", "y", "l", "h"} (coin haut-gauche, largeur, hauteur) et la taille d'origine.
+Le cadre garde toujours la forme de l'écran.
 """
 from math import gcd
 
@@ -10,11 +9,11 @@ from PySide6.QtCore import QPointF, QRectF, Qt, Signal
 from PySide6.QtGui import QColor, QPainter, QPainterPath, QPen, QPixmap
 from PySide6.QtWidgets import (QDialog, QHBoxLayout, QLabel, QPushButton, QSlider, QVBoxLayout, QWidget)
 
-ZOOM_MAX = 4.0  # le cadre peut descendre au quart de sa taille maximale
+ZOOM_MAX = 4.0  # on peut réduire le cadre jusqu'au quart de sa plus grande taille
 
 
 def nom_format(largeur: int, hauteur: int) -> str:
-    """16:9, 4:3, 21:9… ou un rapport arrondi."""
+    """Rend 16:9, 4:3, 21:9... ou un rapport arrondi."""
     if not largeur or not hauteur:
         return "?"
     rapport = largeur / hauteur
@@ -32,8 +31,8 @@ def meme_format(l1, h1, l2, h2, tolerance=0.02) -> bool:
 
 
 def cadre_plein(largeur_img, hauteur_img, largeur_ecran, hauteur_ecran):
-    """Le plus grand cadre au format de l'écran, centré (ce que fait « Remplir l'écran »)."""
-    rapport = (largeur_ecran / hauteur_ecran) * hauteur_img / largeur_img  # l / h en fractions
+    """Le plus grand cadre possible au centre, comme « Remplir l'écran »."""
+    rapport = (largeur_ecran / hauteur_ecran) * hauteur_img / largeur_img  # largeur / hauteur, en fractions
     if rapport <= 1:
         l, h = rapport, 1.0
     else:
@@ -56,7 +55,7 @@ class ZoneRecadrage(QWidget):
         self.setCursor(Qt.CursorShape.OpenHandCursor)
         self.setMouseTracking(True)
 
-    # zoom = taille du cadre plein / taille du cadre (1 = tout ce qui peut tenir)
+    # zoom 1 = le plus grand cadre possible, plus on monte plus on se rapproche
     def zoom(self) -> float:
         return self.plein["l"] / self.cadre["l"]
 
@@ -80,7 +79,7 @@ class ZoneRecadrage(QWidget):
         self.modifie.emit()
 
     def _zone_image(self) -> QRectF:
-        """Où l'image est dessinée dans le widget (ajustée, centrée)."""
+        """L'endroit où l'image est dessinée dans la fenêtre."""
         echelle = min(self.width() / self.li, self.height() / self.hi)
         l, h = self.li * echelle, self.hi * echelle
         return QRectF((self.width() - l) / 2, (self.height() - h) / 2, l, h)
@@ -97,13 +96,13 @@ class ZoneRecadrage(QWidget):
         p.fillRect(self.rect(), QColor("#0b0b10"))
         p.drawPixmap(self._zone_image(), self.pixmap, QRectF(self.pixmap.rect()))
         cadre = self._zone_cadre()
-        # ce qui sera coupé est assombri
+        # je noircis ce qui sera coupé
         masque = QPainterPath()
         masque.addRect(self._zone_image())
         trou = QPainterPath()
         trou.addRect(cadre)
         p.fillPath(masque.subtracted(trou), QColor(0, 0, 0, 170))
-        # tiers, pour aider à placer le sujet
+        # les lignes des tiers, pour bien placer le sujet
         p.setPen(QPen(QColor(255, 255, 255, 70), 1))
         for i in (1, 2):
             x = cadre.x() + cadre.width() * i / 3
@@ -208,5 +207,5 @@ class DialogueRecadrage(QDialog):
         c = self.zone.cadre
         plein = self.zone.plein
         if self.zone.zoom() < 1.001 and abs(c["x"] - plein["x"]) < 1e-3 and abs(c["y"] - plein["y"]) < 1e-3:
-            return {}  # identique au remplissage automatique : rien à retenir
+            return {}  # c'est pareil que le cadrage automatique, pas besoin de le garder
         return {**{k: round(v, 5) for k, v in c.items()}, "largeur": self.li, "hauteur": self.hi}

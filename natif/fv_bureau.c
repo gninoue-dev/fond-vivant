@@ -1,15 +1,11 @@
-/*
- * fv-bureau : crée la fenêtre « fond d'écran » dans laquelle mpv dessine.
- *
- *   fv-bureau --ecrans          liste les écrans : "x y largeur hauteur hz" (pixels réels)
- *   fv-bureau X Y LARGEUR HAUTEUR
- *       crée la fenêtre derrière les icônes du bureau, écrit "WID <identifiant>"
- *       sur la sortie standard puis attend. Elle se ferme quand l'entrée standard
- *       est fermée (le lecteur s'est arrêté) ou quand on lui écrit "quitter".
- *
- * Linux : fenêtre X11 de type _NET_WM_WINDOW_TYPE_DESKTOP, que les clics traversent.
- * Windows : fenêtre enfant du WorkerW situé sous les icônes (méthode de Wallpaper Engine).
- */
+/* fv-bureau : ce code permet de créer la fenêtre derrière les icônes, celle où mpv dessine.
+     fv-bureau --ecrans          liste les écrans : "x y largeur hauteur hz" (vrais pixels)
+     fv-bureau X Y LARGEUR HAUTEUR
+         crée la fenêtre, écrit "WID <identifiant>" puis attend.
+         Elle se ferme quand le lecteur s'arrête (entrée standard fermée)
+         ou quand on lui écrit "quitter".
+   Linux : une fenêtre X11 _NET_WM_WINDOW_TYPE_DESKTOP que les clics traversent.
+   Windows : une fenêtre dans le WorkerW sous les icônes, comme fait Wallpaper Engine. */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -24,7 +20,7 @@ static int lire_geometrie(char **argv, int *x, int *y, int *l, int *h)
 }
 
 #ifdef _WIN32
-/* ======================================================================== */
+/* la partie Windows */
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 
@@ -32,7 +28,7 @@ static HWND fenetre;
 
 static void rendre_dpi_conscient(void)
 {
-    /* coordonnées en pixels réels, même avec une mise à l'échelle à 125 % ou 150 % */
+    /* sans ça les tailles sont fausses quand l'affichage est à 125 % ou 150 % */
     typedef BOOL(WINAPI * Fonction)(HANDLE);
     HMODULE user32 = GetModuleHandleW(L"user32.dll");
     Fonction f = (Fonction)(void *)GetProcAddress(user32, "SetProcessDpiAwarenessContext");
@@ -65,7 +61,7 @@ static BOOL CALLBACK ecran_trouve(HMONITOR moniteur, HDC dc, LPRECT r, LPARAM pr
 
 static int lister_ecrans(void)
 {
-    /* l'écran principal d'abord : c'est lui qui aura le son */
+    /* l'écran principal en premier, c'est lui qui aura le son */
     EnumDisplayMonitors(NULL, NULL, ecran_trouve, 1);
     EnumDisplayMonitors(NULL, NULL, ecran_trouve, 0);
     return 0;
@@ -87,7 +83,7 @@ static LRESULT CALLBACK procedure(HWND h, UINT message, WPARAM w, LPARAM l)
         FillRect((HDC)w, &r, (HBRUSH)GetStockObject(BLACK_BRUSH));
         return 1;
     }
-    case WM_DESTROY: /* explorer.exe redémarré : le lecteur recrée tout */
+    case WM_DESTROY: /* explorer.exe a redémarré, le lecteur va tout recréer */
         PostQuitMessage(0);
         return 0;
     }
@@ -115,15 +111,15 @@ static int creer_fond(int x, int y, int l, int h)
         fprintf(stderr, "Progman introuvable (explorer.exe ne tourne pas ?)\n");
         return 1;
     }
-    /* demande à l'explorateur de créer le WorkerW qui sert de fond animé */
+    /* on demande à l'explorateur de créer le WorkerW, c'est lui qui sert de fond */
     SendMessageTimeoutW(progman, 0x052C, 0xD, 0x1, SMTO_NORMAL, 1000, &r);
     SendMessageTimeoutW(progman, 0x052C, 0, 0, SMTO_NORMAL, 1000, &r);
 
     EnumWindows(chercher_workerw, (LPARAM)&workerw);
     if (workerw) {
-        parent = workerw; /* Windows 10 et Windows 11 jusqu'à 23H2 */
+        parent = workerw; /* Windows 10, et Windows 11 jusqu'à 23H2 */
     } else {
-        /* Windows 11 24H2 : le WorkerW et les icônes sont des enfants de Progman */
+        /* depuis Windows 11 24H2, le WorkerW et les icônes sont rangés dans Progman */
         icones = FindWindowExW(progman, NULL, L"SHELLDLL_DefView", NULL);
         workerw = FindWindowExW(progman, NULL, L"WorkerW", NULL);
         parent = progman;
@@ -145,7 +141,7 @@ static int creer_fond(int x, int y, int l, int h)
     SetWindowLongPtrW(fenetre, GWL_STYLE, WS_CHILD | WS_CLIPSIBLINGS | WS_CLIPCHILDREN);
     SetParent(fenetre, parent);
 
-    /* le parent couvre tout le bureau virtuel : on se place relativement à son coin */
+    /* le parent couvre tous les écrans, du coup on se place par rapport à son coin */
     POINT coin = {x, y};
     ScreenToClient(parent, &coin);
     if (icones) {
@@ -183,7 +179,7 @@ int main(int argc, char **argv)
 }
 
 #else
-/* ======================================================================== */
+/* la partie Linux */
 #include <X11/Xatom.h>
 #include <X11/Xlib.h>
 #include <X11/Xutil.h>
@@ -199,7 +195,7 @@ static int lister_ecrans(Display *dpy)
     RROutput principal = XRRGetOutputPrimary(dpy, racine);
     if (!res)
         return 1;
-    /* deux passes : l'écran principal d'abord (c'est lui qui aura le son) */
+    /* deux tours : d'abord l'écran principal, c'est lui qui aura le son */
     for (int passe = 0; passe < 2; passe++) {
         for (int i = 0; i < res->noutput; i++) {
             if ((res->outputs[i] == principal) != (passe == 0))
@@ -237,7 +233,7 @@ static void poser_atomes(Display *dpy, Window w, const char *propriete, const ch
 
 static int est_bureau_etranger(Display *dpy, Window w)
 {
-    /* une autre fenêtre de bureau : celle des icônes (Desktop Icons de GNOME, Nautilus…) */
+    /* est-ce la fenêtre des icônes (Desktop Icons de GNOME, Nautilus...) ? */
     Atom type_reel, *types = NULL;
     int format, resultat = 0;
     unsigned long n, reste;
@@ -261,7 +257,7 @@ static int est_bureau_etranger(Display *dpy, Window w)
 
 static Time heure_serveur(Display *dpy, Window w)
 {
-    /* l'heure du serveur X : on touche une propriété et on lit l'heure de l'événement */
+    /* pour avoir l'heure du serveur X, on touche une propriété et on lit l'heure de l'événement */
     XEvent ev;
     XSelectInput(dpy, w, PropertyChangeMask);
     XChangeProperty(dpy, w, XInternAtom(dpy, "_FOND_VIVANT_HEURE", False), XA_STRING, 8, PropModeReplace,
@@ -273,7 +269,7 @@ static Time heure_serveur(Display *dpy, Window w)
 
 static void passer_sous_les_icones(Display *dpy, Window w, Time heure)
 {
-    /* _NET_CLIENT_LIST_STACKING va du bas vers le haut */
+    /* cette liste va du bas vers le haut */
     Atom type_reel;
     int format;
     unsigned long n, reste;
@@ -289,8 +285,8 @@ static void passer_sous_les_icones(Display *dpy, Window w, Time heure)
     if (!au_dessus_des_icones)
         return;
 
-    /* Mutter ignore une demande de placement venant d'une fenêtre dont la dernière
-       « activité » est plus ancienne que celle de la fenêtre active : on la date de maintenant */
+    /* Mutter refuse de placer une fenêtre dont la dernière « activité » est plus vieille
+       que celle de la fenêtre active, du coup on lui donne l'heure de maintenant */
     unsigned long t = heure;
     XChangeProperty(dpy, w, XInternAtom(dpy, "_NET_WM_USER_TIME", False), XA_CARDINAL, 32, PropModeReplace,
                     (unsigned char *)&t, 1);
@@ -314,13 +310,13 @@ static int creer_fond(Display *dpy, int x, int y, int l, int h)
     poser_atomes(dpy, w, "_NET_WM_WINDOW_TYPE", type, 1);
     poser_atomes(dpy, w, "_NET_WM_STATE", etat, 4);
 
-    /* sur tous les bureaux virtuels */
+    /* visible sur tous les bureaux virtuels */
     unsigned long tous = 0xFFFFFFFF;
     XChangeProperty(dpy, w, XInternAtom(dpy, "_NET_WM_DESKTOP", False), XA_CARDINAL, 32,
                     PropModeReplace, (unsigned char *)&tous, 1);
 
-    /* 2 = ne jamais court-circuiter le compositeur : sinon une fenêtre plein écran
-       peut s'afficher par-dessus tout, barre du haut comprise */
+    /* 2 = on garde toujours le compositeur, sinon une fenêtre plein écran
+       peut passer par-dessus tout, même la barre du haut */
     unsigned long jamais = 2;
     XChangeProperty(dpy, w, XInternAtom(dpy, "_NET_WM_BYPASS_COMPOSITOR", False), XA_CARDINAL, 32,
                     PropModeReplace, (unsigned char *)&jamais, 1);
@@ -329,7 +325,7 @@ static int creer_fond(Display *dpy, int x, int y, int l, int h)
     XSetClassHint(dpy, w, &classe);
     XStoreName(dpy, w, "Fond Vivant");
 
-    /* position et taille imposées : le gestionnaire de fenêtres ne doit rien déplacer */
+    /* la taille et la place sont fixes, le gestionnaire de fenêtres ne doit rien bouger */
     XSizeHints *taille = XAllocSizeHints();
     taille->flags = USPosition | USSize | PMinSize | PMaxSize;
     taille->x = x;
@@ -339,7 +335,7 @@ static int creer_fond(Display *dpy, int x, int y, int l, int h)
     XSetWMNormalHints(dpy, w, taille);
     XFree(taille);
 
-    /* zone de saisie vide : les clics traversent jusqu'aux icônes et au menu du bureau */
+    /* zone de clic vide : on clique à travers, jusqu'aux icônes et au menu du bureau */
     XShapeCombineRectangles(dpy, w, ShapeInput, 0, 0, NULL, 0, ShapeSet, Unsorted);
 
     XMapWindow(dpy, w);
@@ -349,7 +345,7 @@ static int creer_fond(Display *dpy, int x, int y, int l, int h)
     printf("WID %lu\n", (unsigned long)w);
     fflush(stdout);
 
-    /* rester sous les icônes du bureau, même quand elles sont recréées */
+    /* on reste sous les icônes même quand elles sont recréées */
     Atom pile = XInternAtom(dpy, "_NET_CLIENT_LIST_STACKING", False);
     passer_sous_les_icones(dpy, w, heure_serveur(dpy, w));
     XSelectInput(dpy, DefaultRootWindow(dpy), PropertyChangeMask);
@@ -372,7 +368,7 @@ static int creer_fond(Display *dpy, int x, int y, int l, int h)
         if (FD_ISSET(STDIN_FILENO, &lecture)) {
             ssize_t n = read(STDIN_FILENO, ligne, sizeof ligne - 1);
             if (n <= 0)
-                break; /* le lecteur a disparu */
+                break; /* le lecteur n'est plus là */
             ligne[n] = '\0';
             if (strncmp(ligne, "quitter", 7) == 0)
                 break;

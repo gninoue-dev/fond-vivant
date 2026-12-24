@@ -1,4 +1,4 @@
-"""Petit canal local entre la fenêtre de réglage et le lecteur (socket Unix / tube nommé Windows)."""
+"""Ce code permet à la fenêtre de réglage de parler au lecteur, du coup j'ai utilisé un socket Unix (un tube nommé sous Windows)."""
 from PySide6.QtNetwork import QLocalSocket
 
 from .systeme import NOM_SERVEUR

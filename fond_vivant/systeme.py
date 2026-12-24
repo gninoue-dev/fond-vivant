@@ -1,4 +1,4 @@
-"""Tout ce qui dépend du système : dossiers, outils externes, lancement automatique."""
+"""Tout ce qui change entre Linux et Windows est ici : dossiers, outils et démarrage automatique."""
 import os
 import shutil
 import subprocess
@@ -8,7 +8,7 @@ from pathlib import Path
 WINDOWS = sys.platform == "win32"
 NOM_SERVEUR = "fond-vivant-" + (os.environ.get("USERNAME") or os.environ.get("USER") or "moi")
 
-# évite qu'une console noire s'ouvre à chaque appel de mpv ou ffmpeg sous Windows
+# sous Windows une console noire s'ouvrait à chaque appel de mpv ou ffmpeg
 SANS_CONSOLE = subprocess.CREATE_NO_WINDOW if WINDOWS else 0
 
 EXTENSIONS_VIDEO = {".mp4", ".mkv", ".webm", ".mov", ".avi", ".m4v", ".gif", ".wmv", ".flv", ".ogv"}
@@ -32,14 +32,14 @@ def dossier_cache() -> Path:
 
 
 def dossier_programme() -> Path:
-    """Dossier de l'application (celui de l'exécutable une fois empaqueté)."""
+    """Le dossier de l'application (celui du .exe une fois empaquetée)."""
     if getattr(sys, "frozen", False):
         return Path(sys.executable).parent
     return Path(__file__).resolve().parent.parent
 
 
 def trouver_outil(nom: str) -> str | None:
-    """mpv, ffmpeg, ffprobe : d'abord à côté de l'application, puis dans le PATH."""
+    """Cherche mpv, ffmpeg et ffprobe à côté de l'application, puis dans le PATH."""
     exe = nom + ".exe" if WINDOWS else nom
     for dossier in (dossier_programme() / "outils", dossier_programme()):
         if (dossier / exe).is_file():
@@ -57,7 +57,7 @@ def type_fichier(chemin: str) -> str | None:
 
 
 def commande_application(*arguments: str) -> list[str]:
-    """Commande qui relance cette application (pour le lecteur et le démarrage auto)."""
+    """La commande qui relance cette application (pour le lecteur et le démarrage automatique)."""
     if getattr(sys, "frozen", False):
         return [sys.executable, *arguments]
     python = sys.executable
@@ -78,7 +78,7 @@ def lancer_detache(commande: list[str]):
                      stderr=subprocess.DEVNULL, close_fds=True, **options)
 
 
-# --- lancement à l'ouverture de session ---------------------------------------
+# le démarrage avec le PC
 
 _CLE_RUN = r"Software\Microsoft\Windows\CurrentVersion\Run"
 _FICHIER_AUTOSTART = Path(os.environ.get("XDG_CONFIG_HOME", Path.home() / ".config")) \
